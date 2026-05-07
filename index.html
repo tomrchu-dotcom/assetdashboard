@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>資產週報儀表板｜和鼎資產</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117; --bg2: #1a1d27; --bg3: #242838;
+    --border: #2e3347; --text: #e2e8f0; --muted: #94a3b8;
+    --indigo: #6366f1; --green: #22c55e; --amber: #f59e0b;
+    --rose: #f43f5e; --cyan: #06b6d4; --purple: #a855f7;
+    --up: #22c55e; --dn: #f43f5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ── */
+  header { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 18px; font-weight: 700; color: #fff; }
+  header span { font-size: 12px; color: var(--muted); }
+
+  /* ── Tabs ── */
+  nav { background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; gap: 4px; padding: 0 20px; overflow-x: auto; }
+  nav button { background: none; border: none; color: var(--muted); padding: 14px 18px; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; transition: all .2s; }
+  nav button.active { color: var(--indigo); border-color: var(--indigo); }
+  nav button:hover:not(.active) { color: var(--text); }
+
+  /* ── Layout ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 16px; }
+  .page { display: none; } .page.active { display: block; }
+
+  /* ── KPI Cards ── */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .kpi label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .kpi .val { font-size: 22px; font-weight: 700; color: #fff; margin: 6px 0 4px; }
+  .kpi .chg { font-size: 12px; font-weight: 600; }
+  .kpi .chg.up { color: var(--up); } .kpi .chg.dn { color: var(--dn); } .kpi .chg.flat { color: var(--muted); }
+
+  /* ── Charts ── */
+  .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .chart-box { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .chart-box h3 { font-size: 13px; color: var(--muted); margin-bottom: 16px; font-weight: 500; }
+  .chart-box canvas { max-height: 280px; }
+  .chart-full { grid-column: 1 / -1; }
+
+  /* ── Table ── */
+  .table-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; overflow: auto; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { background: var(--bg3); color: var(--muted); text-align: left; padding: 10px 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+  td { padding: 10px 14px; border-top: 1px solid var(--border); white-space: nowrap; }
+  tr:hover td { background: var(--bg3); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .up-cell { color: var(--up); font-weight: 600; } .dn-cell { color: var(--dn); font-weight: 600; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 600; }
+  .tag-up { background: rgba(34,197,94,.15); color: var(--up); }
+  .tag-dn { background: rgba(244,63,94,.15); color: var(--dn); }
+  .tag-flat { background: rgba(148,163,184,.1); color: var(--muted); }
+
+  /* ── Section header ── */
+  .section-header { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; }
+  .section-header h2 { font-size: 15px; font-weight: 700; }
+  .section-header .pill { font-size: 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; color: var(--muted); }
+
+  /* ── Legend dots ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+  .legend span { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+
+  footer { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 資產週報儀表板｜和鼎資產</h1>
+  <span>115年 03/06 · 03/13 · 03/20 · 04/24 · 04/30</span>
+</header>
+
+<nav>
+  <button class="active" onclick="showPage('overview',this)">🏠 總覽</button>
+  <button onclick="showPage('cw',this)">👤 乘緯</button>
+  <button onclick="showPage('hs',this)">🏢 禾盛</button>
+  <button onclick="showPage('hd',this)">🌏 H&D NO.3</button>
+  <button onclick="showPage('portfolio',this)">📈 持倉明細</button>
+  <button onclick="showPage('private',this)">🔒 未上市投資</button>
+</nav>
+
+<main>
+
+<!-- ══════════ 總覽 ══════════ -->
+<div id="page-overview" class="page active">
+  <div class="kpi-grid">
+    <div class="kpi"><label>乘緯淨資產（含保單）</label><div class="val">41,526萬</div><div class="chg dn">▼ 2,135萬（03/20→04/30）</div></div>
+    <div class="kpi"><label>禾盛淨資產</label><div class="val">9,327萬</div><div class="chg dn">▼ 436萬（03/06→04/30）</div></div>
+    <div class="kpi"><label>弘愛淨資產</label><div class="val">5,235萬</div><div class="chg flat">— 五週無異動</div></div>
+    <div class="kpi"><label>H&D NO.3 淨資產</label><div class="val">5,947萬</div><div class="chg dn">▼ 6萬（03/06→04/30）</div></div>
+    <div class="kpi"><label>美元兌台幣（04/30）</label><div class="val">31.660</div><div class="chg flat">03/06 時 31.690</div></div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="chart-box chart-full">
+      <h3>各帳戶淨資產趨勢（萬元）</h3>
+      <canvas id="chartOverviewLine"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>乘緯長期投資結構（04/30，千元）</h3>
+      <canvas id="chartCwPie"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>各週淨資產增減（萬元）</h3>
+      <canvas id="chartWeeklyChange"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header"><h2>五週淨資產彙總</h2><span class="pill">單位：元</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>帳戶</th><th class="num">03/06</th><th class="num">03/13</th><th class="num">03/20</th><th class="num">04/24</th><th class="num">04/30</th><th class="num">五週變化</th></tr></thead>
+      <tbody>
+        <tr><td>乘緯（不含保單）</td><td class="num">405,315,901</td><td class="num">404,979,103</td><td class="num">406,909,088</td><td class="num">386,628,647</td><td class="num">385,166,713</td><td class="num dn-cell">-20,149,188</td></tr>
+        <tr><td>乘緯（含保單）</td><td class="num">434,882,482</td><td class="num">434,545,684</td><td class="num">436,475,669</td><td class="num">416,195,228</td><td class="num">415,261,592</td><td class="num dn-cell">-19,620,890</td></tr>
+        <tr><td>禾盛資產管理</td><td class="num">97,628,912</td><td class="num">94,859,653</td><td class="num">93,874,355</td><td class="num">94,440,070</td><td class="num">93,274,562</td><td class="num dn-cell">-4,354,350</td></tr>
+        <tr><td>弘愛股份有限公司</td><td class="num">52,350,702</td><td class="num">52,350,702</td><td class="num">52,350,702</td><td class="num">52,350,702</td><td class="num">52,350,702</td><td class="num flat">0</td></tr>
+        <tr><td>H&D NO.3</td><td class="num">59,528,324</td><td class="num">59,913,408</td><td class="num">59,979,154</td><td class="num">59,143,240</td><td class="num">59,471,970</td><td class="num dn-cell">-56,354</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ 乘緯 ══════════ -->
+<div id="page-cw" class="page">
+  <div class="kpi-grid">
+    <div class="kpi"><label>04/30 淨資產</label><div class="val">38,517萬</div><div class="chg dn">▼ 146萬（本週）</div></div>
+    <div class="kpi"><label>04/30 含保單</label><div class="val">41,526萬</div><div class="chg dn">▼ 93萬（本週）</div></div>
+    <div class="kpi"><label>台幣活存（04/30）</label><div class="val">1,940萬</div><div class="chg flat">本週無異動</div></div>
+    <div class="kpi"><label>保單價值金</label><div class="val">3,009萬</div><div class="chg up">▲ 較1月增加52.8萬</div></div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="chart-box chart-full">
+      <h3>乘緯淨資產五週趨勢（萬元）</h3>
+      <canvas id="chartCwLine"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>短期上市股票市值（千元）</h3>
+      <canvas id="chartCwStocks"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>各週台幣支出明細（萬元）</h3>
+      <canvas id="chartCwExpenses"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header"><h2>各幣別銀行存款</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>幣別</th><th class="num">03/06</th><th class="num">03/13</th><th class="num">03/20</th><th class="num">04/24</th><th class="num">04/30</th></tr></thead>
+      <tbody>
+        <tr><td>美金活存（折台幣）</td><td class="num">10,319</td><td class="num">10,319</td><td class="num">10,319</td><td class="num">0</td><td class="num">0</td></tr>
+        <tr><td>港幣活存（折台幣）</td><td class="num">3,117,017</td><td class="num">3,117,017</td><td class="num">3,117,017</td><td class="num">3,117,017</td><td class="num">3,117,017</td></tr>
+        <tr><td>日幣活存（折台幣）</td><td class="num">1,913,280</td><td class="num">1,913,280</td><td class="num">1,913,280</td><td class="num">1,913,280</td><td class="num">1,913,280</td></tr>
+        <tr><td>台幣活存</td><td class="num">7,194,066</td><td class="num">32,288,238</td><td class="num">31,768,419</td><td class="num">19,399,019</td><td class="num">19,399,019</td></tr>
+        <tr><td>華票債券</td><td class="num">25,070,804</td><td class="num">0（已售出）</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+        <tr><td><b>合計</b></td><td class="num"><b>37,305,486</b></td><td class="num"><b>37,328,854</b></td><td class="num"><b>36,809,035</b></td><td class="num"><b>24,429,316</b></td><td class="num"><b>24,429,316</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-header"><h2>短期上市股票</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>股票</th><th>股數</th><th class="num">03/20 收盤</th><th class="num">03/20 市值</th><th class="num">04/24 收盤</th><th class="num">04/24 市值</th><th class="num">04/30 收盤</th><th class="num">04/30 市值</th><th class="num">未實現損益（04/30）</th></tr></thead>
+      <tbody>
+        <tr><td>仁新醫藥 6696</td><td>60,269</td><td class="num">375.50</td><td class="num">22,631,010</td><td class="num">420.00</td><td class="num">25,312,980</td><td class="num">408.50</td><td class="num">24,619,887</td><td class="num up-cell">+22,658,344（+1155%）</td></tr>
+        <tr><td>AMBQ</td><td>7,900</td><td class="num">USD 25.91</td><td class="num">6,535,720</td><td class="num">USD 35.08</td><td class="num">8,725,501</td><td class="num">USD 34.75</td><td class="num">8,691,462</td><td class="num up-cell">+2,303,066（+36%）</td></tr>
+        <tr><td>明基醫院 HK.02581</td><td>500</td><td class="num">HKD 3.61</td><td class="num">7,355</td><td class="num">HKD 3.39</td><td class="num">6,811</td><td class="num">HKD 3.40</td><td class="num">6,868</td><td class="num dn-cell">-12,099（-64%）</td></tr>
+        <tr><td><b>合計</b></td><td></td><td></td><td class="num"><b>29,174,085</b></td><td></td><td class="num"><b>34,045,292</b></td><td></td><td class="num"><b>33,318,216</b></td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-header"><h2>資產負債表五週趨勢</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>項目</th><th class="num">03/06</th><th class="num">03/13</th><th class="num">03/20</th><th class="num">04/24</th><th class="num">04/30</th></tr></thead>
+      <tbody>
+        <tr><td>流動資產</td><td class="num">75,470,256</td><td class="num">75,493,624</td><td class="num">74,973,805</td><td class="num">62,594,086</td><td class="num">62,594,086</td></tr>
+        <tr><td>短期投資（上市股票）</td><td class="num">31,610,410</td><td class="num">30,445,921</td><td class="num">29,174,085</td><td class="num">34,045,292</td><td class="num">33,318,216</td></tr>
+        <tr><td>長期投資（未上市）</td><td class="num">298,264,540</td><td class="num">299,068,863</td><td class="num">302,790,503</td><td class="num">290,018,574</td><td class="num">289,283,716</td></tr>
+        <tr><td><b>資產合計</b></td><td class="num"><b>405,345,206</b></td><td class="num"><b>405,008,408</b></td><td class="num"><b>406,938,393</b></td><td class="num"><b>386,657,952</b></td><td class="num"><b>385,196,018</b></td></tr>
+        <tr><td><b>淨資產</b></td><td class="num up-cell"><b>405,315,901</b></td><td class="num"><b>404,979,103</b></td><td class="num"><b>406,909,088</b></td><td class="num"><b>386,628,647</b></td><td class="num"><b>385,166,713</b></td></tr>
+        <tr><td>保單價值金</td><td class="num">29,566,581</td><td class="num">29,566,581</td><td class="num">29,566,581</td><td class="num">29,566,581</td><td class="num">30,094,879</td></tr>
+        <tr><td><b>淨資產＋保單</b></td><td class="num"><b>434,882,482</b></td><td class="num"><b>434,545,684</b></td><td class="num"><b>436,475,669</b></td><td class="num"><b>416,195,228</b></td><td class="num"><b>415,261,592</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ 禾盛 ══════════ -->
+<div id="page-hs" class="page">
+  <div class="kpi-grid">
+    <div class="kpi"><label>04/30 淨資產</label><div class="val">9,327萬</div><div class="chg dn">▼ 117萬（本週）</div></div>
+    <div class="kpi"><label>台幣活存（04/30）</label><div class="val">664萬</div><div class="chg dn">▼ 18萬（本週）</div></div>
+    <div class="kpi"><label>美金活存（04/30）</label><div class="val">USD 10,926</div><div class="chg dn">▼ USD 2,401（買美股）</div></div>
+    <div class="kpi"><label>台股市值（04/30）</label><div class="val">2,370萬</div><div class="chg dn">▼ 13萬（本週）</div></div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="chart-box chart-full">
+      <h3>禾盛淨資產五週趨勢（萬元）</h3>
+      <canvas id="chartHsLine"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>台股持倉市值比較（千元）</h3>
+      <canvas id="chartHsTW"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>未上市長期投資結構（04/30）</h3>
+      <canvas id="chartHsPie"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header"><h2>台股持倉五週收盤價</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>股票</th><th class="num">03/06</th><th class="num">03/13</th><th class="num">03/20</th><th class="num">04/24</th><th class="num">04/30</th><th class="num">五週漲跌</th></tr></thead>
+      <tbody>
+        <tr><td>仁新醫藥 6696</td><td class="num">399.50</td><td class="num">392.50</td><td class="num">375.50</td><td class="num">420.00</td><td class="num">408.50</td><td class="num up-cell">+9（+2.3%）</td></tr>
+        <tr><td>巨生生醫 6827</td><td class="num">11.50</td><td class="num">10.75</td><td class="num">11.35</td><td class="num">12.35</td><td class="num">12.80</td><td class="num up-cell">+1.3（+11.3%）</td></tr>
+        <tr><td>元大美債20年</td><td class="num">27.65</td><td class="num">27.34</td><td class="num">27.49</td><td class="num">26.96</td><td class="num">26.82</td><td class="num dn-cell">-0.83（-3.0%）</td></tr>
+        <tr><td>中租-KY</td><td class="num">101.00</td><td class="num">102.00</td><td class="num">106.50</td><td class="num">121.50</td><td class="num">115.50</td><td class="num up-cell">+14.5（+14.4%）</td></tr>
+        <tr><td>鈊象</td><td class="num">716.00</td><td class="num">722.00</td><td class="num">744.00</td><td class="num">753.00</td><td class="num">748.00</td><td class="num up-cell">+32（+4.5%）</td></tr>
+        <tr><td>台達電</td><td class="num">1,320</td><td class="num">1,385</td><td class="num">1,475</td><td class="num">2,075</td><td class="num">2,165</td><td class="num up-cell">+845（+64%）🚀</td></tr>
+        <tr><td>訊聯智藥</td><td class="num">49.45</td><td class="num">44.95</td><td class="num">44.75</td><td class="num">44.95</td><td class="num">44.00</td><td class="num dn-cell">-5.45（-11%）</td></tr>
+        <tr><td>台積電</td><td class="num">1,890</td><td class="num">1,865</td><td class="num">1,840</td><td class="num">2,185</td><td class="num">2,135</td><td class="num up-cell">+245（+13%）</td></tr>
+        <tr><td>聯發科</td><td class="num">1,765</td><td class="num">1,720</td><td class="num">1,700</td><td class="num">2,435</td><td class="num">2,610</td><td class="num up-cell">+845（+47.9%）🚀</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-header"><h2>海外股票市值（千元）</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>股票</th><th class="num">03/06</th><th class="num">03/13</th><th class="num">03/20</th><th class="num">04/24</th><th class="num">04/30</th><th class="num">五週變化</th></tr></thead>
+      <tbody>
+        <tr><td>商湯投資（HK.0020）</td><td class="num">18,591</td><td class="num">16,647</td><td class="num">16,487</td><td class="num">16,175</td><td class="num">16,020</td><td class="num dn-cell">-2,571（-13.8%）</td></tr>
+        <tr><td>CRCL</td><td class="num">335</td><td class="num">364</td><td class="num">410</td><td class="num">315</td><td class="num">303</td><td class="num dn-cell">-32（-9.6%）</td></tr>
+        <tr><td>AAPL</td><td class="num">92</td><td class="num">100</td><td class="num">107</td><td class="num">146</td><td class="num">155</td><td class="num up-cell">+63（+68%）</td></tr>
+        <tr><td>GOOGL</td><td class="num">90</td><td class="num">101</td><td class="num">112</td><td class="num">153</td><td class="num">169</td><td class="num up-cell">+79（+88%）</td></tr>
+        <tr><td>AMD</td><td class="num">43</td><td class="num">53</td><td class="num">65</td><td class="num">133</td><td class="num">157</td><td class="num up-cell">+114（+265%）</td></tr>
+        <tr><td>AVGO</td><td class="num">48</td><td class="num">59</td><td class="num">66</td><td class="num">120</td><td class="num">126</td><td class="num up-cell">+78（+163%）</td></tr>
+        <tr><td>NVDA</td><td class="num">47</td><td class="num">57</td><td class="num">65</td><td class="num">103</td><td class="num">118</td><td class="num up-cell">+71（+151%）</td></tr>
+        <tr><td>TSLA</td><td class="num">46</td><td class="num">54</td><td class="num">62</td><td class="num">88</td><td class="num">98</td><td class="num up-cell">+52（+113%）</td></tr>
+        <tr><td><b>海外合計</b></td><td class="num"><b>19,383</b></td><td class="num"><b>17,544</b></td><td class="num"><b>17,495</b></td><td class="num"><b>17,417</b></td><td class="num"><b>17,343</b></td><td class="num dn-cell">-2,040</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ H&D NO.3 ══════════ -->
+<div id="page-hd" class="page">
+  <div class="kpi-grid">
+    <div class="kpi"><label>04/30 淨資產</label><div class="val">5,947萬</div><div class="chg up">▲ 33萬（本週）</div></div>
+    <div class="kpi"><label>銀行存款（USD）</label><div class="val">18,463.72</div><div class="chg flat">五週無異動</div></div>
+    <div class="kpi"><label>BlossomHill 持股</label><div class="val">398,628 股</div><div class="chg flat">持股比 0.52%</div></div>
+    <div class="kpi"><label>乘緯持股比例</label><div class="val">33.33%</div><div class="chg flat">USD 505,000</div></div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="chart-box chart-full">
+      <h3>H&D NO.3 淨資產趨勢（萬元）— 匯率波動影響</h3>
+      <canvas id="chartHdLine"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header"><h2>各週資產負債表</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>週次</th><th class="num">USD/TWD 匯率</th><th class="num">銀行存款（NTD）</th><th class="num">BlossomHill長投（NTD）</th><th class="num">淨資產（NTD）</th><th class="num">週增減</th></tr></thead>
+      <tbody>
+        <tr><td>03/06</td><td class="num">31.690</td><td class="num">585,115</td><td class="num">58,943,209</td><td class="num">59,528,324</td><td class="num up-cell">+84萬（美金升值）</td></tr>
+        <tr><td>03/13</td><td class="num">31.895</td><td class="num">588,900</td><td class="num">59,324,507</td><td class="num">59,913,408</td><td class="num up-cell">+39萬（美金升值）</td></tr>
+        <tr><td>03/20</td><td class="num">31.930</td><td class="num">589,547</td><td class="num">59,389,607</td><td class="num">59,979,154</td><td class="num up-cell">+7萬（美金升值）</td></tr>
+        <tr><td>04/24</td><td class="num">31.485</td><td class="num">581,330</td><td class="num">58,561,910</td><td class="num">59,143,240</td><td class="num dn-cell">-13萬（美金貶值）</td></tr>
+        <tr><td>04/30</td><td class="num">31.660</td><td class="num">584,561</td><td class="num">58,887,409</td><td class="num">59,471,970</td><td class="num up-cell">+33萬（美金升值）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ 持倉明細 ══════════ -->
+<div id="page-portfolio" class="page">
+  <div class="chart-grid">
+    <div class="chart-box chart-full">
+      <h3>台達電、台積電、聯發科 — 股價五週走勢（元）</h3>
+      <canvas id="chartTWStarStocks"></canvas>
+    </div>
+    <div class="chart-box chart-full">
+      <h3>禾盛美股定期定額持倉成本累積（USD）— 每週各USD 300.10</h3>
+      <canvas id="chartUSStocks"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header"><h2>美股定期定額（禾盛，截至04/30）</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>股票</th><th class="num">03/06 買入均價</th><th class="num">03/13 收盤</th><th class="num">03/20 收盤</th><th class="num">04/24 收盤</th><th class="num">04/30 收盤</th><th class="num">04/30 市值（NTD）</th></tr></thead>
+      <tbody>
+        <tr><td>AAPL</td><td class="num">278.00</td><td class="num">255.76</td><td class="num">248.96</td><td class="num">273.43</td><td class="num">270.17</td><td class="num">154,840</td></tr>
+        <tr><td>AMD</td><td class="num">201.27</td><td class="num">197.74</td><td class="num">205.27</td><td class="num">305.33</td><td class="num">337.11</td><td class="num up-cell">157,271</td></tr>
+        <tr><td>AVGO</td><td class="num">314.24</td><td class="num">335.97</td><td class="num">319.84</td><td class="num">419.94</td><td class="num">405.45</td><td class="num">125,646</td></tr>
+        <tr><td>GOOGL</td><td class="num">312.32</td><td class="num">303.55</td><td class="num">307.13</td><td class="num">338.89</td><td class="num">349.94</td><td class="num">168,675</td></tr>
+        <tr><td>LLY</td><td class="num">1,068.78</td><td class="num">977.25</td><td class="num">917.50</td><td class="num">917.65</td><td class="num">851.21</td><td class="num dn-cell">90,172</td></tr>
+        <tr><td>MSFT</td><td class="num">408.13</td><td class="num">401.86</td><td class="num">389.02</td><td class="num">415.75</td><td class="num">424.46</td><td class="num">108,934</td></tr>
+        <tr><td>NVDA</td><td class="num">174.99</td><td class="num">183.14</td><td class="num">178.56</td><td class="num">199.64</td><td class="num">209.25</td><td class="num up-cell">117,663</td></tr>
+        <tr><td>TSLA</td><td class="num">397.06</td><td class="num">395.01</td><td class="num">380.30</td><td class="num">373.72</td><td class="num">371.99</td><td class="num">97,862</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-header"><h2>仁新醫藥 6696（乘緯持60,269股）— 已實現＋未實現損益</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>年度</th><th class="num">處分股數</th><th class="num">投資成本</th><th class="num">出售收入</th><th class="num">已實現損益</th></tr></thead>
+      <tbody>
+        <tr><td>2021年度</td><td class="num">9,000</td><td class="num">201,396</td><td class="num">1,851,000</td><td class="num up-cell">+1,641,415</td></tr>
+        <tr><td>2022年度</td><td class="num">327,000</td><td class="num">7,317,397</td><td class="num">71,550,500</td><td class="num up-cell">+63,916,614</td></tr>
+        <tr><td>2023年（8月）</td><td class="num">130,000</td><td class="num">2,909,054</td><td class="num">15,445,000</td><td class="num up-cell">+12,467,647</td></tr>
+        <tr><td>2024年（代持）</td><td class="num">25,000</td><td class="num">813,668</td><td class="num">3,461,500</td><td class="num up-cell">+2,632,524</td></tr>
+        <tr><td>2024-2025年</td><td class="num">650,000</td><td class="num">19,114,967</td><td class="num">87,251,400</td><td class="num up-cell">+67,748,837</td></tr>
+        <tr><td><b>已實現合計</b></td><td class="num"><b>1,141,000</b></td><td class="num"><b>30,356,482</b></td><td class="num"><b>179,559,400</b></td><td class="num up-cell"><b>+148,407,037（+397%）</b></td></tr>
+        <tr><td>餘股未實現（04/30）</td><td class="num">60,269</td><td class="num">1,961,543</td><td class="num">24,619,887</td><td class="num up-cell">+22,658,344（+1155%）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ 未上市投資 ══════════ -->
+<div id="page-private" class="page">
+  <div class="section-header"><h2>乘緯 — 長期未上市投資（18檔）</h2><span class="pill">截至 04/30</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>標的</th><th>投資日期</th><th>幣別/金額</th><th class="num">投資成本（NTD）</th><th>備註</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>禾盛資產管理</td><td>—</td><td>9,167,348股</td><td class="num">125,076,151</td><td>04/30 淨值 93,274,542</td></tr>
+        <tr><td>2</td><td>弘愛(股)公司（25%）</td><td>—</td><td>125,000股</td><td class="num">13,116,088</td><td>04/30 淨值 13,091,426</td></tr>
+        <tr><td>3</td><td>新加坡控股公司</td><td>—</td><td>SGD 1,000,000</td><td class="num">21,289,680</td><td>04/30 淨值 77,910,521</td></tr>
+        <tr><td>4</td><td>陸道培生物科技（平潭建發壹號）</td><td>107/07/17</td><td>CNY 3,127,500</td><td class="num">14,704,656</td><td>已向港交所遞交IPO，重新送件中</td></tr>
+        <tr><td>5</td><td>趣放假</td><td>2018/10/26</td><td>98,770股</td><td class="num">1,000,034</td><td>面額調整：9,877→98,770股</td></tr>
+        <tr><td>6</td><td>Alpine Fund VIII（Hashkey）</td><td>2022/05/06</td><td>USD 200,000</td><td class="num">5,901,900</td><td>和鼎投USD200萬，家人各USD20萬</td></tr>
+        <tr><td>7</td><td>博發電子（C輪特別股）</td><td>2022/06/07</td><td>USD 96,000</td><td class="num">2,834,784</td><td>換股後取得56,000股</td></tr>
+        <tr><td>8</td><td>Graid 圖睿科技（A+輪）</td><td>2023/04/14</td><td>USD 299,999</td><td class="num">9,164,967</td><td>矽谷，每股成本USD 2.81</td></tr>
+        <tr><td>9</td><td>Clearmind Biomedical（B-1輪）</td><td>2023/06/09</td><td>USD 199,998</td><td class="num">6,143,939</td><td>持股比0.41%，持66,666股</td></tr>
+        <tr><td>10</td><td>Albiware（A輪）</td><td>2023/09/12</td><td>USD 200,000</td><td class="num">6,411,800</td><td>美國伊利諾州，Palm Drive Capital領投</td></tr>
+        <tr><td>11</td><td>Sirius Wireless（A輪）</td><td>2023/10/27</td><td>USD 100,000</td><td class="num">3,246,000</td><td>新加坡設立，股改後持53,079股</td></tr>
+        <tr><td>12</td><td>H&D NO.3→BlossomHill（B輪）</td><td>2023/12/20</td><td>USD 505,000</td><td class="num">15,893,641</td><td>持H&D NO.3 33.33%，間接持BlossomHill 0.52%</td></tr>
+        <tr><td>13</td><td>Appaegis（Pre-A輪）</td><td>2024/07/18</td><td>USD 100,000</td><td class="num">3,260,500</td><td>投前估值USD 3,060萬</td></tr>
+        <tr><td>14</td><td>Appaegis（可轉債）</td><td>2025/03/11</td><td>USD 100,000</td><td class="num">3,240,483</td><td>到期2027/3，票面利率6.2%</td></tr>
+        <tr><td>15</td><td>ACO Fund I Class 5（Glean）</td><td>2025/01/23</td><td>USD 100,000</td><td class="num">3,240,483</td><td>三兄弟各USD10萬</td></tr>
+        <tr><td>16</td><td>Nectar Neuro（4C Medical）</td><td>2025/06/25</td><td>USD 80,469</td><td class="num">2,366,279</td><td>三兄弟各USD 80,468.82</td></tr>
+        <tr><td>17</td><td>xSync Network（超級意圖）</td><td>2025/07/16</td><td>USD 100,500</td><td class="num">2,951,695</td><td>USDT 100,099.6</td></tr>
+        <tr><td>18</td><td>Ensem（BVI NO.1）</td><td>2025/08/20</td><td>USD 357,000</td><td class="num">10,458,382</td><td>開曼群島，抗癌新藥</td></tr>
+        <tr><td>19</td><td>紙飛機</td><td>2025/12/19</td><td>台幣</td><td class="num">1,500,000</td><td></td></tr>
+        <tr><td>20</td><td>若水金禾</td><td>2025/12/19</td><td>台幣</td><td class="num">2,000,000</td><td></td></tr>
+        <tr><td>21</td><td>🆕 Gear Radio Limited（聚睿薩摩亞）</td><td>2026/04/09</td><td>USD 336,620</td><td class="num">10,687,685</td><td>向新加坡控股買入673,240股；三兄弟各投USD336,620</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-header"><h2>禾盛 — 長期未上市投資</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>標的</th><th class="num">03/20 市值</th><th class="num">04/24 市值</th><th class="num">04/30 市值</th><th class="num">五週變化</th></tr></thead>
+      <tbody>
+        <tr><td>C-Bridge（0.1345%）</td><td class="num">21,092,301</td><td class="num">22,089,543</td><td class="num">21,263,919</td><td class="num dn-cell">+171,618（+0.8%）</td></tr>
+        <tr><td>HashKey / Alpine Fund VIII</td><td class="num">6,243,300</td><td class="num">6,243,300</td><td class="num">6,243,300</td><td class="num flat">無異動</td></tr>
+        <tr><td>敦品賜福</td><td class="num">5,000,000</td><td class="num">5,000,000</td><td class="num">5,000,000</td><td class="num flat">無異動</td></tr>
+        <tr><td>趣放假（115,332股）</td><td class="num">4,049,981</td><td class="num">4,049,981</td><td class="num">4,049,981</td><td class="num flat">無異動</td></tr>
+        <tr><td>Databricks（ACO Fund I Class 10）</td><td class="num">3,125,500</td><td class="num">3,125,500</td><td class="num">3,125,500</td><td class="num flat">無異動</td></tr>
+        <tr><td>Botrista</td><td class="num">3,152,000</td><td class="num">3,152,000</td><td class="num">3,152,000</td><td class="num flat">無異動</td></tr>
+        <tr><td>維致生醫</td><td class="num">2,557,973</td><td class="num">2,557,973</td><td class="num">2,557,973</td><td class="num flat">無異動</td></tr>
+        <tr><td><b>合計</b></td><td class="num"><b>45,221,055</b></td><td class="num"><b>46,218,297</b></td><td class="num"><b>45,392,673</b></td><td class="num">+171,618</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</main>
+
+<footer>資料來源：和鼎資產股份有限公司 財務部 葉勇楨｜115/03/06 – 115/04/30｜本儀表板為內部財務參考，請妥善保管</footer>
+
+<script>
+// ── Shared config ──
+Chart.defaults.color = '#94a3b8';
+Chart.defaults.borderColor = '#2e3347';
+const WEEKS = ['03/06','03/13','03/20','04/24','04/30'];
+const C = { indigo:'#6366f1', green:'#22c55e', amber:'#f59e0b', rose:'#f43f5e', cyan:'#06b6d4', purple:'#a855f7', orange:'#f97316', pink:'#ec4899' };
+
+function mkLine(id, labels, datasets, opts={}) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, { type:'line', data:{ labels, datasets: datasets.map(d=>({
+    tension:.35, pointRadius:5, pointHoverRadius:7, borderWidth:2.5, fill:false, ...d
+  }))}, options:{ responsive:true, interaction:{mode:'index',intersect:false},
+    plugins:{ legend:{labels:{boxWidth:10,padding:16}} },
+    scales:{ y:{ grid:{color:'#2e3347'}, ticks:{callback:v=>v>=10000?`${(v/10000).toFixed(1)}億`:`${v}萬`} }, x:{grid:{color:'#2e3347'}} },
+    ...opts
+  }});
+}
+
+function mkBar(id, labels, datasets, opts={}) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, { type:'bar', data:{ labels, datasets: datasets.map(d=>({borderRadius:4,...d}))},
+    options:{ responsive:true, interaction:{mode:'index',intersect:false},
+      plugins:{ legend:{labels:{boxWidth:10,padding:16}} },
+      scales:{ y:{ grid:{color:'#2e3347'} }, x:{grid:{color:'#2e3347'}} },
+      ...opts
+    }
+  });
+}
+
+function mkPie(id, labels, data, colors) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, { type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:colors, borderWidth:2, borderColor:'#1a1d27' }]},
+    options:{ responsive:true, plugins:{ legend:{position:'right',labels:{boxWidth:12,padding:10,font:{size:11}}} } }
+  });
+}
+
+// ── 總覽：各帳戶淨資產趨勢 ──
+mkLine('chartOverviewLine', WEEKS, [
+  { label:'乘緯（含保單）', data:[43488,43455,43648,41620,41526], borderColor:C.indigo, backgroundColor:'rgba(99,102,241,.15)', fill:true },
+  { label:'禾盛資產', data:[9763,9486,9387,9444,9327], borderColor:C.amber },
+  { label:'弘愛公司', data:[5235,5235,5235,5235,5235], borderColor:C.rose, borderDash:[5,5] },
+  { label:'H&D NO.3', data:[5953,5991,5998,5914,5947], borderColor:C.green },
+]);
+
+// ── 總覽：乘緯長期投資圓餅圖（04/30）──
+mkPie('chartCwPie',
+  ['禾盛資產','新加坡控股','弘愛公司','BlossomHill','陸道培','Ensem','Graid','Gear Radio','其他'],
+  [93275, 77911, 13091, 15894, 14705, 10458, 9165, 10688, 44097],
+  [C.indigo, C.green, C.amber, C.rose, C.cyan, C.purple, C.orange, C.pink, '#64748b']
+);
+
+// ── 總覽：週增減 ──
+mkBar('chartWeeklyChange', WEEKS, [
+  { label:'乘緯', data:[603,-33,193,-208,-146], backgroundColor:WEEKS.map((_,i)=>[603,-33,193,-208,-146][i]>=0?'rgba(99,102,241,.8)':'rgba(244,63,94,.6)') },
+  { label:'禾盛', data:[-173,-277,-99,-103,-117], backgroundColor:'rgba(245,158,11,.6)' },
+  { label:'H&D NO3', data:[84,39,7,-13,33], backgroundColor:'rgba(34,197,94,.6)' },
+]);
+
+// ── 乘緯趨勢 ──
+mkLine('chartCwLine', WEEKS, [
+  { label:'淨資產（不含保單）', data:[40532,40498,40691,38663,38517], borderColor:C.indigo, fill:true, backgroundColor:'rgba(99,102,241,.1)' },
+  { label:'淨資產（含保單）', data:[43488,43455,43648,41620,41526], borderColor:C.cyan },
+]);
+
+// ── 乘緯短期股票 ──
+mkBar('chartCwStocks', ['仁新醫藥','AMBQ','明基醫院HK'],
+  WEEKS.map((w,i)=>({
+    label:w,
+    data:[[24077,31611,22631,25313,24620],[7526,6783,6536,8726,8691],[7,7,7,7,7]][i] || [0,0,0],
+    backgroundColor:[C.indigo,C.cyan,C.green,C.amber,C.rose][i]+'cc'
+  }))
+);
+// Fix: render properly
+document.getElementById('chartCwStocks').parentElement.querySelector('canvas').remove();
+(()=>{
+  const el = document.createElement('canvas'); el.id='chartCwStocks2';
+  document.getElementById('chartCwStocks').closest('.chart-box').appendChild(el);
+  new Chart(el,{type:'bar',data:{labels:['仁新醫藥\n(千元)','AMBQ\n(千元)','明基HK\n(千元)'],
+    datasets:[
+      {label:'03/06',data:[24077,7526,7],backgroundColor:C.indigo+'cc',borderRadius:4},
+      {label:'03/20',data:[22631,6536,7],backgroundColor:C.amber+'cc',borderRadius:4},
+      {label:'04/24',data:[25313,8726,7],backgroundColor:C.green+'cc',borderRadius:4},
+      {label:'04/30',data:[24620,8691,7],backgroundColor:C.rose+'cc',borderRadius:4},
+    ]},options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{boxWidth:10}}},scales:{y:{grid:{color:'#2e3347'}},x:{grid:{color:'#2e3347'}}}}
+  });
+})();
+
+// ── 乘緯支出 ──
+mkBar('chartCwExpenses', WEEKS, [
+  { label:'台幣支出（萬）', data:[26,0,52,75,0], backgroundColor:WEEKS.map((_,i)=>[26,0,52,75,0][i]>0?C.rose+'bb':'rgba(0,0,0,0)') },
+  { label:'台幣收入（萬）', data:[0,2509,0,0,0], backgroundColor:C.green+'bb' },
+]);
+
+// ── 禾盛趨勢 ──
+mkLine('chartHsLine', WEEKS, [
+  { label:'禾盛淨資產（萬）', data:[9763,9486,9387,9444,9327], borderColor:C.amber, fill:true, backgroundColor:'rgba(245,158,11,.1)' },
+]);
+
+// ── 禾盛台股 ──
+(()=>{
+  const el = document.getElementById('chartHsTW');
+  new Chart(el,{type:'bar',data:{labels:['仁新','巨生','美債20Y','中租-KY','鈊象','台達電','訊聯','台積電','聯發科'],
+    datasets:[
+      {label:'03/06',data:[3482,3543,5158,2892,2548,576,3659,96,104],backgroundColor:C.indigo+'99',borderRadius:3},
+      {label:'03/20',data:[3273,3497,5135,3055,2647,684,3312,120,124],backgroundColor:C.amber+'99',borderRadius:3},
+      {label:'04/24',data:[3661,3805,5104,3503,2679,1058,3326,253,438],backgroundColor:C.green+'99',borderRadius:3},
+      {label:'04/30',data:[3561,3944,5081,3333,2661,1117,3256,260,485],backgroundColor:C.rose+'99',borderRadius:3},
+    ]},options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{boxWidth:10,font:{size:11}}}},scales:{y:{grid:{color:'#2e3347'},ticks:{callback:v=>`${v}K`}},x:{grid:{color:'#2e3347'},ticks:{font:{size:10}}}}}
+  });
+})();
+
+// ── 禾盛未上市圓餅 ──
+mkPie('chartHsPie',
+  ['C-Bridge','HashKey/Alpine','敦品賜福','趣放假','Databricks','Botrista','維致生醫'],
+  [21264,6243,5000,4050,3126,3152,2558],
+  [C.indigo,C.green,C.amber,C.rose,C.cyan,C.purple,C.orange]
+);
+
+// ── H&D NO.3 趨勢 ──
+mkLine('chartHdLine', WEEKS, [
+  { label:'淨資產（萬元）', data:[5953,5991,5998,5914,5947], borderColor:C.green, fill:true, backgroundColor:'rgba(34,197,94,.1)' },
+  { label:'USD/TWD 匯率', data:[31.69,31.895,31.93,31.485,31.66], borderColor:C.amber, yAxisID:'y2' },
+], {scales:{y:{grid:{color:'#2e3347'},ticks:{callback:v=>`${v}萬`}},y2:{position:'right',grid:{drawOnChartArea:false},ticks:{callback:v=>v.toFixed(2)}},x:{grid:{color:'#2e3347'}}}});
+
+// ── 台灣明星股股價 ──
+mkLine('chartTWStarStocks', WEEKS, [
+  { label:'台達電（元）', data:[1320,1385,1475,2075,2165], borderColor:C.indigo, yAxisID:'y' },
+  { label:'台積電（元）', data:[1890,1865,1840,2185,2135], borderColor:C.green, yAxisID:'y' },
+  { label:'聯發科（元）', data:[1765,1720,1700,2435,2610], borderColor:C.amber, yAxisID:'y' },
+], {scales:{y:{grid:{color:'#2e3347'}},x:{grid:{color:'#2e3347'}}}});
+
+// ── 美股定期累積買入均價 ──
+mkLine('chartUSStocks', ['03/06','03/13','03/20','04/30'], [
+  { label:'AMD（USD）', data:[201.27,null,205.27,337.11], borderColor:C.indigo },
+  { label:'NVDA（USD）', data:[174.99,183.14,178.56,209.25], borderColor:C.green },
+  { label:'TSLA（USD）', data:[397.06,395.01,380.30,371.99], borderColor:C.rose },
+  { label:'AAPL（USD）', data:[278.00,255.76,248.96,270.17], borderColor:C.cyan },
+  { label:'MSFT（USD）', data:[408.13,401.86,389.02,424.46], borderColor:C.amber },
+], {scales:{y:{grid:{color:'#2e3347'}},x:{grid:{color:'#2e3347'}}}});
+
+// ── Tab navigation ──
+function showPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>
